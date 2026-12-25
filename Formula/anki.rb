@@ -1,0 +1,49 @@
+class Anki < Formula
+  desc "Persistent, searchable memory for coding agents"
+  homepage "https://github.com/Primexz/anki"
+  license "MIT"
+
+  # Anki release
+
+  head do
+    url "https://github.com/Primexz/anki.git", branch: "master"
+
+    depends_on "cmake" => :build
+    depends_on "node@24" => :build
+    depends_on "pkgconf" => :build
+    depends_on "rust" => :build
+
+    depends_on "openssl@3" => :build if OS.linux?
+  end
+
+  def install
+    if build.head?
+      cd "web" do
+        system "npm", "ci"
+        system "npm", "run", "build"
+      end
+      system "cargo", "build", "--locked", "--release", "--bin", "anki", "--features", "semantic"
+      bin.install "target/release/anki"
+      notices = buildpath/"web/dist/THIRD-PARTY-NOTICES.txt"
+    else
+      bin.install "anki"
+      notices = buildpath/"THIRD-PARTY-NOTICES.txt"
+    end
+    doc.install notices if notices.file?
+
+    generate_completions_from_executable(bin/"anki", "completions")
+  end
+
+  service do
+    run [opt_bin/"anki", "serve"]
+    keep_alive true
+  end
+
+  test do
+    home = testpath/".anki"
+    ENV["ANKI_HOME"] = home.to_s
+    system bin/"anki", "init"
+    assert_path_exists home/"config.toml"
+    assert_path_exists home/"owner.token"
+  end
+end
