@@ -45,6 +45,8 @@ version = tag.delete_prefix("v")
 # The caller verifies the SHA256SUMS signature before invoking this script.
 files = TARGETS.values.flat_map(&:values).map { |target| "anki-#{tag}-#{target}.tar.gz" }
 files.concat(%w[build.json dependencies.spdx.json image.txt])
+packages = %w[amd64 arm64].map { |arch| "primexz-anki_#{version}_#{arch}.deb" }
+files.concat(packages)
 sums = {}
 File.binread(File.join(directory, "SHA256SUMS")).each_line(chomp: true) do |line|
   entry = /\A([0-9a-fA-F]{64})  (\S+)\z/.match(line)
@@ -53,6 +55,9 @@ File.binread(File.join(directory, "SHA256SUMS")).each_line(chomp: true) do |line
 
   sums[entry[2]] = entry[1].downcase
 end
+# Older releases have no Debian packages.
+abort "Incomplete Debian package pair" if packages.one? { |file| sums.key?(file) }
+
 build = File.binread(File.join(directory, "build.json"))
 abort "Invalid build.json checksum" unless Digest::SHA256.hexdigest(build) == sums["build.json"]
 begin

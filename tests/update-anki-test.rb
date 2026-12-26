@@ -11,10 +11,11 @@ SCRIPT = "scripts/update-anki.rb"
 RELEASE = /^  (?:# Anki release|stable do\n.*?^  end)$/m
 TARGETS = %w[aarch64-apple-darwin aarch64-unknown-linux-gnu x86_64-unknown-linux-gnu]
 
-def manifest(tag, semantic: true)
+def manifest(tag, semantic: true, packages: false)
   build = JSON.generate(commit: "a" * 40, semantic: semantic) + "\n"
   File.write("assets/build.json", build)
   names = TARGETS.map { |target| "anki-#{tag}-#{target}.tar.gz" }
+  names.concat(%w[amd64 arm64].map { |arch| "primexz-anki_#{tag.delete_prefix("v")}_#{arch}.deb" }) if packages
   (names + %w[dependencies.spdx.json build.json image.txt]).map do |name|
     digest = Digest::SHA256.hexdigest(name == "build.json" ? build : name)
     "#{digest}  #{name}\n"
@@ -46,7 +47,7 @@ Dir.mktmpdir do |tmp|
     major = original[/^    version "(\d+)\./, 1].to_i + 1
     older, newer = ["v#{major}.9.0", "v#{major}.10.0"]
     [older, newer].each do |tag|
-      lines = manifest(tag)
+      lines = manifest(tag, packages: tag == newer)
       result = update(tag, lines)
       block = result[RELEASE]
       raise "Missing stable #{tag}" unless block&.include?('stable do') && block.include?(%Q(version "#{tag[1..-1]}"))
@@ -75,6 +76,15 @@ Dir.mktmpdir do |tmp|
     update(next_tag, lines + [first.sub("aarch64-apple-darwin", "x86_64-apple-darwin")], reject: "Intel Mac archive")
     update(next_tag, lines + [first], reject: "duplicate target")
     update(next_tag, [first.sub(next_tag, older), *rest], reject: "wrong archive tag")
+    paired = manifest(next_tag, packages: true)
+    amd64, arm64 = paired.grep(/\.deb$/)
+    update(next_tag, lines + [amd64], reject: "amd64 only")
+    update(next_tag, lines + [arm64], reject: "arm64 only")
+    update(next_tag, paired + [arm64], reject: "duplicate package")
+    update(next_tag, paired + [amd64.sub("amd64", "i386")], reject: "unknown package architecture")
+    update(next_tag, paired + [amd64.sub("primexz-anki_", "anki_")], reject: "wrong package name")
+    update(next_tag, paired + [arm64.sub("anki_", "anki_v")], reject: "tag prefix in package version")
+    update(next_tag, paired + [arm64.sub(next_tag.delete_prefix("v"), "0.1.0")], reject: "wrong package version")
     update(next_tag, manifest(next_tag, semantic: false), reject: "non-semantic build")
     lines = manifest(next_tag)
     File.open("assets/build.json", "a") { |file| file.puts }
