@@ -7,7 +7,7 @@ require "tempfile"
 FORMULA = "Formula/anki.rb"
 VERSION = /(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}/
 TARGETS = {
-  macos: { arm: "aarch64-apple-darwin", intel: "x86_64-apple-darwin" },
+  macos: { arm: "aarch64-apple-darwin" },
   linux: { arm: "aarch64-unknown-linux-gnu", intel: "x86_64-unknown-linux-gnu" },
 }.freeze
 

@@ -4,6 +4,8 @@
 
 ## Install
 
+Anki supports Apple Silicon Macs and Linux on x86_64 or ARM64.
+
 **From source** · If no signed release is [listed](https://github.com/Primexz/anki/releases), build from `master`. You need repository access and, on macOS, the Xcode Command Line Tools.
 
 ```sh

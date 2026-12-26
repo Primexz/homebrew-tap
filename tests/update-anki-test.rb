@@ -9,7 +9,7 @@ require "tmpdir"
 FORMULA = "Formula/anki.rb"
 SCRIPT = "scripts/update-anki.rb"
 RELEASE = /^  (?:# Anki release|stable do\n.*?^  end)$/m
-TARGETS = %w[aarch64-apple-darwin x86_64-apple-darwin aarch64-unknown-linux-gnu x86_64-unknown-linux-gnu]
+TARGETS = %w[aarch64-apple-darwin aarch64-unknown-linux-gnu x86_64-unknown-linux-gnu]
 
 def manifest(tag, semantic: true)
   build = JSON.generate(commit: "a" * 40, semantic: semantic) + "\n"
@@ -51,7 +51,7 @@ Dir.mktmpdir do |tmp|
       block = result[RELEASE]
       raise "Missing stable #{tag}" unless block&.include?('stable do') && block.include?(%Q(version "#{tag[1..-1]}"))
       raise "Changed non-release content" unless result.sub(RELEASE, "") == original.sub(RELEASE, "")
-      lines.first(4).each do |line|
+      lines.first(TARGETS.size).each do |line|
         digest, name = line.split
         url = "https://github.com/Primexz/anki/releases/download/#{tag}/#{name}"
         raise "Wrong pin for #{name}" unless block.match?(/url "#{Regexp.escape(url)}"\s+sha256 "#{digest}"/)
@@ -72,6 +72,7 @@ Dir.mktmpdir do |tmp|
     first, *rest = lines
     update(next_tag, [first.sub(/^\w+/, "bad"), *rest], reject: "malformed hash")
     update(next_tag, rest, reject: "missing target")
+    update(next_tag, lines + [first.sub("aarch64-apple-darwin", "x86_64-apple-darwin")], reject: "Intel Mac archive")
     update(next_tag, lines + [first], reject: "duplicate target")
     update(next_tag, [first.sub(next_tag, older), *rest], reject: "wrong archive tag")
     update(next_tag, manifest(next_tag, semantic: false), reject: "non-semantic build")

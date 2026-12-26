@@ -16,6 +16,10 @@ class Anki < Formula
     depends_on "openssl@3" => :build if OS.linux?
   end
 
+  on_macos do
+    depends_on arch: :arm
+  end
+
   def install
     if build.head?
       cd "web" do
