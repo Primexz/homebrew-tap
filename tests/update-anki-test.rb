@@ -6,16 +6,19 @@ require "open3"
 require "rbconfig"
 require "tmpdir"
 
-FORMULA = "Formula/anki.rb"
+VARIANTS = %w[client full].freeze
+FORMULAE = VARIANTS.map { |variant| "Formula/anki-#{variant}.rb" }.freeze
 SCRIPT = "scripts/update-anki.rb"
 RELEASE = /^  (?:# Anki release|stable do\n.*?^  end)$/m
 TARGETS = %w[aarch64-apple-darwin aarch64-unknown-linux-gnu x86_64-unknown-linux-gnu]
 
-def manifest(tag, semantic: true, packages: false)
+def manifest(tag, semantic: true)
   build = JSON.generate(commit: "a" * 40, semantic: semantic) + "\n"
   File.write("assets/build.json", build)
-  names = TARGETS.map { |target| "anki-#{tag}-#{target}.tar.gz" }
-  names.concat(%w[amd64 arm64].map { |arch| "primexz-anki_#{tag.delete_prefix("v")}_#{arch}.deb" }) if packages
+  names = VARIANTS.flat_map do |variant|
+    archives = TARGETS.map { |target| "anki-#{variant}-#{tag}-#{target}.tar.gz" }
+    archives + %w[amd64 arm64].map { |arch| "primexz-anki-#{variant}_#{tag.delete_prefix("v")}_#{arch}.deb" }
+  end
   (names + %w[dependencies.spdx.json build.json image.txt]).map do |name|
     digest = Digest::SHA256.hexdigest(name == "build.json" ? build : name)
     "#{digest}  #{name}\n"
@@ -24,9 +27,9 @@ end
 
 def update(tag, lines, reject: nil)
   File.write("assets/SHA256SUMS", lines.join)
-  before = File.read(FORMULA)
+  before = FORMULAE.map { |path| File.read(path) }
   output, status = Open3.capture2e({ "HOME" => Dir.pwd }, RbConfig.ruby, SCRIPT, tag, "assets")
-  after = File.read(FORMULA)
+  after = FORMULAE.map { |path| File.read(path) }
   if reject
     raise "Accepted #{reject}" if status.success?
     raise "Changed formula on #{reject}" unless before == after
@@ -37,25 +40,27 @@ def update(tag, lines, reject: nil)
 end
 
 Dir.mktmpdir do |tmp|
-  [FORMULA, SCRIPT].each do |file|
+  [*FORMULAE, SCRIPT].each do |file|
     FileUtils.mkdir_p(File.join(tmp, File.dirname(file)))
     FileUtils.cp(file, File.join(tmp, file))
   end
   Dir.chdir(tmp) do
     Dir.mkdir("assets")
-    original = File.read(FORMULA)
-    major = original[/^    version "(\d+)\./, 1].to_i + 1
+    original = FORMULAE.map { |path| File.read(path) }
+    major = original.first[/^    version "(\d+)\./, 1].to_i + 1
     older, newer = ["v#{major}.9.0", "v#{major}.10.0"]
     [older, newer].each do |tag|
-      lines = manifest(tag, packages: tag == newer)
+      lines = manifest(tag)
       result = update(tag, lines)
-      block = result[RELEASE]
-      raise "Missing stable #{tag}" unless block&.include?('stable do') && block.include?(%Q(version "#{tag[1..-1]}"))
-      raise "Changed non-release content" unless result.sub(RELEASE, "") == original.sub(RELEASE, "")
-      lines.first(TARGETS.size).each do |line|
-        digest, name = line.split
-        url = "https://github.com/Primexz/anki/releases/download/#{tag}/#{name}"
-        raise "Wrong pin for #{name}" unless block.match?(/url "#{Regexp.escape(url)}"\s+sha256 "#{digest}"/)
+      VARIANTS.each_with_index do |variant, i|
+        block = result[i][RELEASE]
+        raise "Missing stable #{tag}" unless block&.include?('stable do') && block.include?(%Q(version "#{tag[1..-1]}"))
+        raise "Changed non-release content" unless result[i].sub(RELEASE, "") == original[i].sub(RELEASE, "")
+        lines.grep(/ anki-#{variant}-/).each do |line|
+          digest, name = line.split
+          url = "https://github.com/Primexz/anki/releases/download/#{tag}/#{name}"
+          raise "Wrong pin for #{name}" unless block.match?(/url "#{Regexp.escape(url)}"\s+sha256 "#{digest}"/)
+        end
       end
       raise "Not idempotent" unless update(tag, lines) == result
     end
@@ -76,15 +81,14 @@ Dir.mktmpdir do |tmp|
     update(next_tag, lines + [first.sub("aarch64-apple-darwin", "x86_64-apple-darwin")], reject: "Intel Mac archive")
     update(next_tag, lines + [first], reject: "duplicate target")
     update(next_tag, [first.sub(next_tag, older), *rest], reject: "wrong archive tag")
-    paired = manifest(next_tag, packages: true)
-    amd64, arm64 = paired.grep(/\.deb$/)
-    update(next_tag, lines + [amd64], reject: "amd64 only")
-    update(next_tag, lines + [arm64], reject: "arm64 only")
-    update(next_tag, paired + [arm64], reject: "duplicate package")
-    update(next_tag, paired + [amd64.sub("amd64", "i386")], reject: "unknown package architecture")
-    update(next_tag, paired + [amd64.sub("primexz-anki_", "anki_")], reject: "wrong package name")
-    update(next_tag, paired + [arm64.sub("anki_", "anki_v")], reject: "tag prefix in package version")
-    update(next_tag, paired + [arm64.sub(next_tag.delete_prefix("v"), "0.1.0")], reject: "wrong package version")
+    VARIANTS.each do |variant|
+      lines.grep(/primexz-anki-#{variant}_/).each do |package|
+        update(next_tag, lines - [package], reject: "missing package")
+        update(next_tag, lines + [package], reject: "duplicate package")
+        update(next_tag, lines + [package.sub(/(amd64|arm64)/, "i386")], reject: "unknown package architecture")
+      end
+      update(next_tag, lines.reject { |line| line.include?("anki-#{variant}") }, reject: "missing variant")
+    end
     update(next_tag, manifest(next_tag, semantic: false), reject: "non-semantic build")
     lines = manifest(next_tag)
     File.open("assets/build.json", "a") { |file| file.puts }

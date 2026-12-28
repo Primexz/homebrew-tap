@@ -4,7 +4,7 @@ require "digest"
 require "json"
 require "tempfile"
 
-FORMULA = "Formula/anki.rb"
+VARIANTS = %w[client full].freeze
 VERSION = /(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}/
 TARGETS = {
   macos: { arm: "aarch64-apple-darwin" },
@@ -19,12 +19,12 @@ class BuildMetadata < Hash
   end
 end
 
-def stable(version, sums)
+def stable(variant, version, sums)
   lines = ["  stable do", %(    version "#{version}")]
   TARGETS.each do |os, targets|
     lines << "" << "    on_#{os} do"
     targets.each do |cpu, target|
-      file = "anki-v#{version}-#{target}.tar.gz"
+      file = "anki-#{variant}-v#{version}-#{target}.tar.gz"
       sha = sums.fetch(file) { abort "Missing checksum for #{file}" }
       lines << "      on_#{cpu} do"
       lines << %(        url "https://github.com/Primexz/anki/releases/download/v#{version}/#{file}")
@@ -43,10 +43,11 @@ end
 version = tag.delete_prefix("v")
 
 # The caller verifies the SHA256SUMS signature before invoking this script.
-files = TARGETS.values.flat_map(&:values).map { |target| "anki-#{tag}-#{target}.tar.gz" }
+files = VARIANTS.flat_map do |variant|
+  archives = TARGETS.values.flat_map(&:values).map { |target| "anki-#{variant}-#{tag}-#{target}.tar.gz" }
+  archives + %w[amd64 arm64].map { |arch| "primexz-anki-#{variant}_#{version}_#{arch}.deb" }
+end
 files.concat(%w[build.json dependencies.spdx.json image.txt])
-packages = %w[amd64 arm64].map { |arch| "primexz-anki_#{version}_#{arch}.deb" }
-files.concat(packages)
 sums = {}
 File.binread(File.join(directory, "SHA256SUMS")).each_line(chomp: true) do |line|
   entry = /\A([0-9a-fA-F]{64})  (\S+)\z/.match(line)
@@ -55,8 +56,7 @@ File.binread(File.join(directory, "SHA256SUMS")).each_line(chomp: true) do |line
 
   sums[entry[2]] = entry[1].downcase
 end
-# Older releases have no Debian packages.
-abort "Incomplete Debian package pair" if packages.one? { |file| sums.key?(file) }
+abort "Incomplete release" unless (files - sums.keys).empty?
 
 build = File.binread(File.join(directory, "build.json"))
 abort "Invalid build.json checksum" unless Digest::SHA256.hexdigest(build) == sums["build.json"]
@@ -67,27 +67,37 @@ rescue JSON::ParserError
 end
 abort "Expected a semantic build" unless metadata.is_a?(Hash) && metadata["semantic"] == true
 
-replacement = stable(version, sums)
-abort "Expected a regular formula" unless File.lstat("Formula").directory? && File.lstat(FORMULA).file?
-formula = File.binread(FORMULA)
-slot = formula.match(/^  (?:# Anki release|stable do\n.*?^  end)$(?=\n+  head do$)/m)
-unless slot && formula.scan(/^[ \t]*(?:# Anki release|stable\b|head\b)/).size == 2
-  abort "Expected one release slot before head"
+# Validate both formulae and all pins before changing either file.
+abort "Expected a regular directory" unless File.lstat("Formula").directory?
+updates = VARIANTS.map do |variant|
+  path = "Formula/anki-#{variant}.rb"
+  abort "Expected a regular formula" unless File.lstat(path).file?
+
+  formula = File.binread(path)
+  replacement = stable(variant, version, sums)
+  slot = formula.match(/^  (?:# Anki release|stable do\n.*?^  end)$(?=\n+  head do$)/m)
+  unless slot && formula.scan(/^[ \t]*(?:# Anki release|stable\b|head\b)/).size == 2
+    abort "Expected one release slot before head"
+  end
+
+  if slot[0] != "  # Anki release"
+    current = slot[0][/^    version "(#{VERSION})"$/, 1]
+    published = slot[0].scan(%r{^        url ".*/([^/"]+)"\n        sha256 "([0-9a-f]{64})"$}).to_h
+    abort "Unrecognized stable block" unless current && slot[0] == stable(variant, current, published)
+    order = version.split(".").map(&:to_i) <=> current.split(".").map(&:to_i)
+    abort "Refusing to downgrade" if order.negative?
+    next if slot[0] == replacement
+    abort "Refusing to replace published checksums" if order.zero?
+  end
+
+  [path, slot.pre_match + replacement + slot.post_match]
 end
 
-if slot[0] != "  # Anki release"
-  current = slot[0][/^    version "(#{VERSION})"$/, 1]
-  published = slot[0].scan(%r{^        url ".*/([^/"]+)"\n        sha256 "([0-9a-f]{64})"$}).to_h
-  abort "Unrecognized stable block" unless current && slot[0] == stable(current, published)
-  order = version.split(".").map(&:to_i) <=> current.split(".").map(&:to_i)
-  abort "Refusing to downgrade" if order.negative?
-  exit 0 if slot[0] == replacement
-  abort "Refusing to replace published checksums" if order.zero?
-end
-
-Tempfile.create("anki", "Formula") do |file|
-  file.write(slot.pre_match + replacement + slot.post_match)
-  file.chmod(File.stat(FORMULA).mode & 0o777)
-  file.close
-  File.rename(file.path, FORMULA)
+updates.compact.each do |path, content|
+  Tempfile.create("anki", "Formula") do |file|
+    file.write(content)
+    file.chmod(File.stat(path).mode & 0o777)
+    file.close
+    File.rename(file.path, path)
+  end
 end

@@ -17,14 +17,16 @@ jobs:
       contents: read
     outputs:
       tag: ${{ steps.latest.outputs.tag }}
-      formula: ${{ steps.update.outputs.formula }}
+      client: ${{ steps.update.outputs.client }}
+      full: ${{ steps.update.outputs.full }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
       - name: Check renderer
         run: |
-          ruby -c Formula/anki.rb
+          ruby -c Formula/anki-client.rb
+          ruby -c Formula/anki-full.rb
           ruby -c scripts/update-anki.rb
           ruby tests/update-anki-test.rb
 
@@ -46,7 +48,7 @@ jobs:
 
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         if: steps.latest.outputs.tag != ''
-      - name: Verify the signed checksums and render the formula
+      - name: Verify the signed checksums and render both formulae
         id: update
         if: steps.latest.outputs.tag != ''
         env:
@@ -61,31 +63,63 @@ jobs:
             --certificate-identity "https://github.com/Primexz/anki/.github/workflows/release.yml@refs/tags/$TAG" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com "$dir/SHA256SUMS"
           ruby scripts/update-anki.rb "$TAG" "$dir"
-          ruby -c Formula/anki.rb
-          changed=$(git diff --name-only -- Formula/anki.rb)
-          if [[ -n "$changed" ]]; then
-            formula=$(base64 < Formula/anki.rb | tr -d '\n')
-            echo "formula=$formula" >> "$GITHUB_OUTPUT"
+          ruby -c Formula/anki-client.rb
+          ruby -c Formula/anki-full.rb
+          if ! git diff --quiet -- Formula/anki-{client,full}.rb; then
+            for variant in client full; do
+              formula=$(base64 -w0 < "Formula/anki-$variant.rb")
+              echo "$variant=$formula" >> "$GITHUB_OUTPUT"
+            done
           fi
 
-  publish:
+  install:
     needs: render
-    if: needs.render.outputs.formula != ''
+    if: needs.render.outputs.client != '' && needs.render.outputs.full != ''
+    runs-on: macos-15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Install both signed archives in the same Homebrew prefix
+        env:
+          CLIENT: ${{ needs.render.outputs.client }}
+          FULL: ${{ needs.render.outputs.full }}
+          TAG: ${{ needs.render.outputs.tag }}
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_INSTALL_CLEANUP: '1'
+        run: |
+          brew tap primexz/verify "$GITHUB_WORKSPACE"
+          tap=$(brew --repository primexz/verify)
+          printf '%s' "$CLIENT" | base64 -D > "$tap/Formula/anki-client.rb"
+          printf '%s' "$FULL" | base64 -D > "$tap/Formula/anki-full.rb"
+          if brew command trust >/dev/null 2>&1; then brew trust --tap primexz/verify; fi
+          brew install primexz/verify/anki-client primexz/verify/anki-full
+          for bin in anki-client anki-full; do
+            test "$("$bin" --version)" = "$bin ${TAG#v}"
+            brew test "primexz/verify/$bin"
+          done
+
+  publish:
+    needs: [render, install]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
-      - name: Publish only the verified formula
+      - name: Publish both verified formulae together
         env:
           TAG: ${{ needs.render.outputs.tag }}
-          FORMULA: ${{ needs.render.outputs.formula }}
+          CLIENT: ${{ needs.render.outputs.client }}
+          FULL: ${{ needs.render.outputs.full }}
         run: |
-          printf '%s' "$FORMULA" | base64 --decode > Formula/anki.rb
+          printf '%s' "$CLIENT" | base64 --decode > Formula/anki-client.rb
+          printf '%s' "$FULL" | base64 --decode > Formula/anki-full.rb
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m "chore(anki): update to $TAG" \
-            -m "Keep Homebrew installs aligned with the latest stable Anki release." \
-            -m "Refresh the Apple Silicon and Linux archives using the signed checksums and verified semantic build metadata." \
-            -- Formula/anki.rb
+          git commit -m "chore(anki): update client and full formulae to $TAG" \
+            -m "Keep both Homebrew installs aligned with the latest stable Anki release." \
+            -m "Pin the Apple Silicon and Linux archives using the signed checksums and verified build metadata. Check that both executables install together before publishing." \
+            -- Formula/anki-{client,full}.rb
           git push origin HEAD:refs/heads/master

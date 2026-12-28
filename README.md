@@ -1,27 +1,29 @@
 # Primexz Homebrew tap
 
-[Anki](https://github.com/Primexz/anki) gives coding agents persistent, searchable memory across sessions.
+[Anki](https://github.com/Primexz/anki) gives coding agents persistent, searchable memory across sessions. Both packages support Apple Silicon and Linux on x86-64 or ARM64.
 
-## Install
+## Anki Client
 
-Anki supports Apple Silicon Macs and Linux on x86_64 or ARM64. Stop any foreground `anki serve` first, then run these commands once without `sudo`.
+Connect to an existing server. Replace the example URL and paste the agent token at the prompt.
 
 ```sh
-brew install primexz/tap/anki
-brew services start primexz/tap/anki
+brew install primexz/tap/anki-client
+anki-client connect https://memory.example.org
+anki-client project list
 ```
 
-Homebrew starts Anki in the background immediately and at each login. Run `anki doctor` and check for `"ok": true`.
+The client stores settings and its token in `~/.anki-client/`. [Connect Codex or Claude Code](https://github.com/Primexz/anki#connect-an-agent).
 
-Open [Anki on localhost](http://127.0.0.1:7391/) and sign in with the owner token from `~/.anki/owner.token`. Keep it private.
+## Anki Full
 
-To build from `master`, use `brew install --HEAD primexz/tap/anki` for the first command. On macOS, install the Xcode Command Line Tools first.
+Host a server with the web UI, local embeddings and all client commands.
 
-## Manage the service
+```sh
+brew install primexz/tap/anki-full
+brew services start primexz/tap/anki-full
+anki-full doctor
+```
 
-| Action | Command |
-| --- | --- |
-| Status | `brew services info primexz/tap/anki` |
-| Start and enable at login | `brew services start primexz/tap/anki` |
-| Stop and disable at login | `brew services stop primexz/tap/anki` |
-| Restart | `brew services restart primexz/tap/anki` |
+Run these commands without `sudo`. Homebrew starts Anki immediately and at each login. Open [Anki on localhost](http://127.0.0.1:7391/) and sign in with the private token in `~/.anki/owner.token`.
+
+Use `anki-full token create workstation` to issue a separate token for each trusted client. See the [deployment guide](https://github.com/Primexz/anki/blob/master/deploy/README.md) for HTTPS setup.
