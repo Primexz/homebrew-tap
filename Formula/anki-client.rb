@@ -4,23 +4,23 @@ class AnkiClient < Formula
   license "MIT"
 
   stable do
-    version "1.1.1"
+    version "1.2.0"
 
     on_macos do
       on_arm do
-        url "https://github.com/Primexz/anki/releases/download/v1.1.1/anki-client-v1.1.1-aarch64-apple-darwin.tar.gz"
-        sha256 "9693aa5f28523d370b83fc36ca40e7dbf893c7a5116691ea4dfd81c6a3070fc2"
+        url "https://github.com/Primexz/anki/releases/download/v1.2.0/anki-client-v1.2.0-aarch64-apple-darwin.tar.gz"
+        sha256 "ef8f2ee654207598b3e7bc5079e95d583b4dc0680c45f78ef870d4cb60016bca"
       end
     end
 
     on_linux do
       on_arm do
-        url "https://github.com/Primexz/anki/releases/download/v1.1.1/anki-client-v1.1.1-aarch64-unknown-linux-gnu.tar.gz"
-        sha256 "24d2d9b4dde6153bf23e3c3b88df42407bd1680b3042daf0996d6a2fa184e1ea"
+        url "https://github.com/Primexz/anki/releases/download/v1.2.0/anki-client-v1.2.0-aarch64-unknown-linux-gnu.tar.gz"
+        sha256 "cae8127604ed7eb496f9df22e4d20e297db56e7cfb8e2c7ee8315c9e8291c01a"
       end
       on_intel do
-        url "https://github.com/Primexz/anki/releases/download/v1.1.1/anki-client-v1.1.1-x86_64-unknown-linux-gnu.tar.gz"
-        sha256 "b2f5abf2d9853a3f4820c9b785a33df2dd40b363e206c4a1d7abb9ede9cab417"
+        url "https://github.com/Primexz/anki/releases/download/v1.2.0/anki-client-v1.2.0-x86_64-unknown-linux-gnu.tar.gz"
+        sha256 "97471431f39cc3bb33b137aa81aacb88e0b9142b3f2ebde6807411f31d1b35ab"
       end
     end
   end

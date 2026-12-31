@@ -4,23 +4,23 @@ class AnkiFull < Formula
   license "MIT"
 
   stable do
-    version "1.1.1"
+    version "1.2.0"
 
     on_macos do
       on_arm do
-        url "https://github.com/Primexz/anki/releases/download/v1.1.1/anki-full-v1.1.1-aarch64-apple-darwin.tar.gz"
-        sha256 "07421e94c2af78fe731916c90ecaf2e2228579b932ac1da8f9420afaadf4f713"
+        url "https://github.com/Primexz/anki/releases/download/v1.2.0/anki-full-v1.2.0-aarch64-apple-darwin.tar.gz"
+        sha256 "6a9a3e722b7af1b56c3824a3b128a527c59974a7e5dcf0fcf92cad0b44d98b10"
       end
     end
 
     on_linux do
       on_arm do
-        url "https://github.com/Primexz/anki/releases/download/v1.1.1/anki-full-v1.1.1-aarch64-unknown-linux-gnu.tar.gz"
-        sha256 "bd99bb9cf63fe448a89196132e052e8c1303e9c966958652509e1c3b91460545"
+        url "https://github.com/Primexz/anki/releases/download/v1.2.0/anki-full-v1.2.0-aarch64-unknown-linux-gnu.tar.gz"
+        sha256 "964b37d1ef0e3827301f984619d0a9319912f1fba4d5376dc3579085ca771485"
       end
       on_intel do
-        url "https://github.com/Primexz/anki/releases/download/v1.1.1/anki-full-v1.1.1-x86_64-unknown-linux-gnu.tar.gz"
-        sha256 "601fccfaca156001a86820d781004b7d43769b725c6241cb525969872a78fd67"
+        url "https://github.com/Primexz/anki/releases/download/v1.2.0/anki-full-v1.2.0-x86_64-unknown-linux-gnu.tar.gz"
+        sha256 "23301ffaa9524d8a13637ff5548c4f6df46a4bfe7ce6fff307c683d478781ec2"
       end
     end
   end
